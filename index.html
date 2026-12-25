@@ -331,6 +331,29 @@ select:focus,input:focus{outline:none;border-color:var(--text3)}
 .au-minus{background:var(--red-l);color:var(--red)}
 .au-eq{background:var(--purple-l);color:var(--purple);border:1px solid #d9c9ef}
 .au-rb{background:var(--teal-l);color:var(--teal);border:1px solid var(--teal-b)}
+.fc-ctrl{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.fc-ctrl label{display:flex;flex-direction:column;font-size:13px;font-weight:700;color:var(--text3);gap:3px}
+.fc-ctrl input,.fc-ctrl select{font-family:inherit;font-size:15px;padding:8px;border:1.5px solid var(--border);border-radius:var(--r8);background:#fff;min-height:42px}
+.fc-note{font-size:13px;color:var(--text4);margin-top:8px}
+.fc-area{background:var(--card);border:1px solid var(--border);border-radius:var(--r10);margin-bottom:10px;overflow:hidden}
+.fc-area-head{display:flex;align-items:center;gap:8px;padding:11px 14px;cursor:pointer;background:var(--gray-ll);flex-wrap:wrap}
+.fc-area-name{font-weight:800;font-size:15px;flex:1 1 180px}
+.fc-badge{font-size:13px;font-weight:700;padding:3px 9px;border-radius:var(--r20);white-space:nowrap}
+.fc-b-up{background:var(--red-l);color:var(--red)}
+.fc-b-plus{background:var(--orange-l);color:var(--orange)}
+.fc-b-std{background:var(--green-l);color:var(--green)}
+.fc-b-out{background:var(--blue-l);color:var(--blue)}
+.fc-nums{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;padding:8px 14px 10px;text-align:center}
+.fc-nums div{font-size:12px;color:var(--text4)}
+.fc-nums b{display:block;font-size:19px;color:var(--text)}
+.fc-ports{display:none;padding:0 10px 10px;overflow-x:auto}
+.fc-area.open .fc-ports{display:block}
+.fc-ports table{width:100%;border-collapse:collapse;font-size:13px}
+.fc-ports th{font-weight:700;color:var(--text4);text-align:right;padding:5px 4px;border-bottom:1px solid var(--border-l);white-space:nowrap}
+.fc-ports th:first-child,.fc-ports td:first-child{text-align:left}
+.fc-ports td{padding:6px 4px;border-bottom:1px solid var(--border-l);text-align:right;white-space:nowrap}
+.fc-short{color:var(--red);font-weight:800}
+.fc-over{color:var(--blue);font-weight:700}
 </style>
 </head>
 <body class="">
@@ -343,6 +366,7 @@ select:focus,input:focus{outline:none;border-color:var(--text3)}
   <div class="mode-tab" id="tab-car" onclick="switchMode('car')">🚗 車</div>
   <div class="mode-tab" id="tab-auto" onclick="switchMode('auto')">⚡ 自動</div>
   <div class="mode-tab" id="tab-stock" onclick="switchMode('stock')">🗺 台数</div>
+  <div class="mode-tab" id="tab-fc" onclick="switchMode('fc')">📈 予測</div>
   <div class="mode-tab active" id="tab-settings" onclick="switchMode('settings')">⚙️</div>
 </div>
 
@@ -609,6 +633,44 @@ select:focus,input:focus{outline:none;border-color:var(--text3)}
   <div class="card">
     <div class="card-head" style="cursor:default"><span style="font-weight:700">完了・手修正で台数が変わったポート</span></div>
     <div class="sm-list" id="sm-list"></div>
+  </div>
+</div>
+</div>
+
+<div id="mode-fc" style="display:none">
+<div class="container">
+  <div class="card">
+    <div class="sm-bar" style="flex-wrap:wrap">
+      <span style="font-size:15px;font-weight:800">📈 明日の利用予測（エリア別）</span>
+      <span class="chip chip-gray" id="fc-total">—</span>
+    </div>
+    <div class="card-body" style="padding:10px 14px 14px">
+      <div class="fc-ctrl">
+        <label>対象日<input type="date" id="fc-date" onchange="fcOnDate()"></label>
+        <label>日の種類<select id="fc-daytype" onchange="renderForecast()">
+          <option value="auto">自動</option><option value="wd">平日</option><option value="we">土日祝</option></select></label>
+        <label>天気<select id="fc-weather" onchange="renderForecast()">
+          <option value="auto">自動（気象庁）</option><option value="dry">晴れ・くもり</option><option value="rain">雨・雪</option></select></label>
+        <label>公演<select id="fc-event" onchange="renderForecast()">
+          <option value="0">大きな公演なし</option><option value="1">若い層向けの大きな公演あり</option></select></label>
+      </div>
+      <div id="fc-cond" class="fc-note"></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">
+        <button class="btn btn-blue" id="fc-live-btn" onclick="fcFetchLive()" style="min-height:40px;font-size:14px;padding:8px 14px">🌐 今の台数を取得（計画はそのまま）</button>
+      </div>
+      <div id="fc-src" class="fc-note"></div>
+    </div>
+  </div>
+  <div id="fc-areas"></div>
+  <div class="card">
+    <div class="card-head" style="cursor:default"><span style="font-weight:700">この予測の見方</span></div>
+    <div class="card-body fc-note" style="padding:10px 14px 14px;line-height:1.7">
+      ・<b>標準</b>＝同じ条件の日の平均の貸出件数。<b>上振れ</b>＝10日に1日くらいはこれ以上借りられる、という件数（80%の上限）。<br>
+      ・<b>空の割合</b>＝12月の同じ種類の日（7〜21時台）にポートが空だった時間の割合（エリアは、よく使われるポートほど重く数えた平均）。空の時間は貸出が記録されないので、<b>空が多いエリアほど本当の需要は数字より多い</b>。<br>
+      ・<b>出し方</b>：空が40%以上→上振れの台数を用意／20〜40%→標準＋1台／20%未満→標準で十分。返却が貸出より2台以上多いエリアは、余る見込みなので運び出し候補。<br>
+      ・<b>朝の目安</b>はエリアの台数を、ポートごとの利用の割合で分けたもの。ポート単位の予測は1日1件前後でぶれが大きいので、エリア合計で見て、置き場所は現場の感覚で調整してください。<br>
+      ・元データ：<span id="fc-ver"></span>
+    </div>
   </div>
 </div>
 </div>
@@ -2638,7 +2700,7 @@ function onCommuteChange(){
 // ════════════════════════════════════════════════
 function switchMode(mode){
   currentMode=mode;
-  ['plan','car','auto','stock'].forEach(m=>{
+  ['plan','car','auto','stock','fc'].forEach(m=>{
     document.getElementById('mode-'+m).style.display=mode===m?'block':'none';
     document.getElementById('tab-'+m).className='mode-tab'+(mode===m?' active':'');
   });
@@ -2669,6 +2731,7 @@ function switchMode(mode){
   }
   if(mode==='settings')renderSettingsTable();
   if(mode==='stock')renderStockMap(true);
+  if(mode==='fc')renderForecast();
 }
 
 // ════════════════════════════════════════════════
@@ -4182,6 +4245,154 @@ function stockCommitToInv(){
   stockManual=[]; stepDoneAt={}; carStepDoneAt={};
   initCommute();renderSrc();renderDst();updateBar();
   renderStockMap(false);
+}
+
+
+// ════════════════════════════════════════════════
+// §予測 明日の利用予測（エリア別）
+// 再配置アシスト（remove2）で集めた実績から作った係数。更新するときは FC_PARAMS を差し替える。
+// ════════════════════════════════════════════════
+const FC_PARAMS={"ver":"2026-11-01〜11-23（23日）","rain":0.8,"note":"晴れ＝雨の記録がない日。公演＝11/21・22（BUMP OF CHICKEN・LiSA・ASKA）。空の割合は12/17〜12/24の7〜21時台","areas":[{"id":"station","name":"高松駅・サンポート","nos":["032","033","035","003","034","014"]},{"id":"ekinishi","name":"駅西（錦町・浜ノ町）","nos":["011","013","017","023","031"]},{"id":"ekihigashi","name":"駅東（丸の内・北浜・城東）","nos":["025","042","030","029","044"]},{"id":"chuokita","name":"中央通り北（兵庫町〜丸亀町）","nos":["006","005","036","045","040"]},{"id":"chuominami","name":"中央通り南（田町・中央町）","nos":["001","024","047","048","015"]},{"id":"kawaramachi","name":"瓦町周辺","nos":["018","012","038"]},{"id":"kadai","name":"香川大学周辺（NTT西・花園）","nos":["026","027","028","039","049"]},{"id":"hachihon","name":"八本松・亀岡（中央公園西）","nos":["041","004","016","008","021"]},{"id":"bancho","name":"番町・宮脇（西部）","nos":["007","043","019","022","037"]},{"id":"minami","name":"南部・郊外","nos":["046","020","009","010"]}],"ports":{"045":{"wd":[0.4,1],"we":[1,0.25],"ev":[1.5,2.5],"empty":[0.09,1.0]},"042":{"wd":[0,0],"we":[0,0],"ev":[0.5,0],"empty":[0.12,0.35]},"043":{"wd":[0.2,0],"we":[0,0],"ev":[0,0],"empty":[0.76,1.0]},"032":{"wd":[2.6,2],"we":[4.75,4.25],"ev":[5,2.5],"empty":[0.17,0.71]},"025":{"wd":[0.6,0.8],"we":[0.25,0.25],"ev":[1,1],"empty":[0.0,0.0]},"026":{"wd":[0,0.2],"we":[0,0.25],"ev":[0,1],"empty":[0.0,0.0]},"030":{"wd":[0.2,0.2],"we":[0.25,0],"ev":[0.5,0.5],"empty":[0.8,1.0]},"029":{"wd":[1,0.4],"we":[1.5,1.25],"ev":[3,3],"empty":[0.0,0.0]},"038":{"wd":[0.4,0.6],"we":[0.5,0.5],"ev":[1,1.5],"empty":[0.14,0.18]},"035":{"wd":[0.2,1],"we":[0,0.5],"ev":[3,3],"empty":[0.0,0.0]},"041":{"wd":[0.8,0],"we":[0.5,0.5],"ev":[1,1],"empty":[0.1,0.29]},"047":{"wd":[0.6,0.2],"we":[1,0.25],"ev":[1,1],"empty":[0.69,0.18]},"033":{"wd":[5,3.8],"we":[5.5,4.25],"ev":[12,11],"empty":[0.1,0.47]},"048":{"wd":[0.6,0.4],"we":[0.25,0.25],"ev":[1.5,1.5],"empty":[0.41,0.94]},"024":{"wd":[0.4,0.4],"we":[0.5,0.25],"ev":[1,1],"empty":[0.56,1.0]},"028":{"wd":[0.2,0.4],"we":[0,0],"ev":[0.5,1],"empty":[1.0,1.0]},"037":{"wd":[0.6,0.8],"we":[0.5,0.5],"ev":[1,1.5],"empty":[0.9,1.0]},"007":{"wd":[0.8,0.8],"we":[0.5,1],"ev":[0.5,0],"empty":[0.54,0.44]},"036":{"wd":[0.6,0.8],"we":[0.5,0.25],"ev":[1,0.5],"empty":[0.09,1.0]},"034":{"wd":[0.4,0.6],"we":[1,0.5],"ev":[0,0],"empty":[0.0,0.0]},"015":{"wd":[1.4,0.6],"we":[1.75,1.25],"ev":[1,3.5],"empty":[0.52,0.06]},"027":{"wd":[0,0],"we":[0,1.5],"ev":[0,1],"empty":[0.0,0.0]},"040":{"wd":[2.4,2],"we":[0.25,1.25],"ev":[2,2],"empty":[0.0,0.0]},"039":{"wd":[0.2,0],"we":[1,1],"ev":[1,1],"empty":[0.0,0.0]},"044":{"wd":[0,0.6],"we":[1,0.5],"ev":[0.5,1],"empty":[0.0,0.0]},"031":{"wd":[0.2,0.2],"we":[0,0],"ev":[0,0],"empty":[0.29,0.15]},"019":{"wd":[0.8,0.6],"we":[0,0.25],"ev":[0,0],"empty":[0.01,0.0]},"046":{"wd":[0.4,0.6],"we":[0.25,0],"ev":[2,2],"empty":[0.0,0.0]},"018":{"wd":[0.8,1.4],"we":[0.75,2.5],"ev":[2.5,2.5],"empty":[0.22,0.0]},"016":{"wd":[0,0.2],"we":[0,0],"ev":[0,0],"empty":[0.96,1.0]},"005":{"wd":[1,0.8],"we":[1.25,1.75],"ev":[2.5,3],"empty":[0.5,0.0]},"009":{"wd":[0,0.2],"we":[0,0.25],"ev":[0.5,0],"empty":[0.0,0.0]},"006":{"wd":[2,3.6],"we":[2,1.25],"ev":[3.5,6],"empty":[0.04,0.0]},"014":{"wd":[0.4,0.6],"we":[0.75,0.25],"ev":[1,0.5],"empty":[0.0,0.0]},"021":{"wd":[0.4,0.4],"we":[1,0.25],"ev":[2.5,1.5],"empty":[0.0,0.0]},"020":{"wd":[1,0.8],"we":[0.75,1.75],"ev":[0.5,0.5],"empty":[0.21,0.0]},"001":{"wd":[0.6,0.6],"we":[1,0.75],"ev":[0.5,0.5],"empty":[0.22,1.0]},"022":{"wd":[0.6,0],"we":[0,0],"ev":[0.5,0.5],"empty":[0.19,0.0]},"023":{"wd":[0.2,0],"we":[0,0],"ev":[0,0],"empty":[0.0,0.0]},"017":{"wd":[0.4,0],"we":[0,0],"ev":[0,0],"empty":[0.28,0.0]},"010":{"wd":[0,0],"we":[0.5,0.5],"ev":[0,0],"empty":[0.12,0.0]},"008":{"wd":[0.2,0],"we":[0,0.25],"ev":[0.5,0.5],"empty":[0.28,0.47]},"003":{"wd":[3.2,5],"we":[1.25,2.25],"ev":[10.5,6.5],"empty":[0.0,0.0]},"004":{"wd":[0,0],"we":[1,0.75],"ev":[0.5,0],"empty":[0.84,1.0]},"011":{"wd":[1,0.8],"we":[0.75,0.25],"ev":[0,0],"empty":[0.27,0.0]},"012":{"wd":[0.8,1],"we":[0.75,0.75],"ev":[0.5,1],"empty":[0.0,0.0]},"013":{"wd":[1,0.2],"we":[0.5,1.25],"ev":[1,1.5],"empty":[0.33,0.0]},"049":{"wd":[0.4,0.4],"we":[0.75,0.25],"ev":[0,0],"empty":[0.31,0.0]}}};
+// 土日と同じ扱いにする日（祝日・年末年始）
+const FC_HOLIDAYS=new Set(['2026-12-29','2026-12-30','2026-12-31','2027-01-01','2027-01-02','2027-01-03','2027-01-11','2027-02-11','2027-02-23','2027-03-21','2027-03-22','2027-04-29','2027-05-03','2027-05-04','2027-05-05','2027-07-19','2027-08-11','2027-09-20','2027-09-23','2027-10-11','2027-11-03','2027-11-23']);
+const FC_JMA_URL='https://www.jma.go.jp/bosai/forecast/data/forecast/370000.json';
+let fcWx=null,fcWxBusy=false,fcLive=null,fcLiveBusy=false,fcOpen={};
+
+function fcYmd(d){return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');}
+function fcPoisQ(lam,q){if(!(lam>0))return 0;let k=0,c=0,p=Math.exp(-lam);for(;;){c+=p;if(c>=q||k>200)return k;k++;p*=lam/k;}}
+function fcEsc(s){return String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));}
+function fcName(no){return PM[no]?`${no}.${PM[no].name}`:no;}
+
+function fcOnDate(){fcWx=null;renderForecast();}
+
+// 気象庁の府県天気予報（香川県）から、対象日が雨・雪かを判定する
+async function fcLoadWeather(ymd){
+  if(fcWxBusy||(fcWx&&fcWx.ymd===ymd))return;
+  fcWxBusy=true;
+  try{
+    const r=await fetch(FC_JMA_URL,{cache:'no-store',credentials:'omit'});
+    if(!r.ok)throw new Error('気象庁 '+r.status);
+    const j=await r.json();
+    let res=null;
+    const ts0=j[0]&&j[0].timeSeries&&j[0].timeSeries[0];
+    if(ts0){
+      const i=ts0.timeDefines.findIndex(t=>t.slice(0,10)===ymd);
+      if(i>=0){
+        const text=String(ts0.areas[0].weathers[i]||'').replace(/\s+/g,'');
+        let pop=null;const ts1=j[0].timeSeries[1];
+        if(ts1){ts1.timeDefines.forEach((t,k)=>{const h=+t.slice(11,13);
+          if(t.slice(0,10)===ymd&&h>=6&&h<18){const v=parseInt(ts1.areas[0].pops[k]);if(Number.isFinite(v))pop=Math.max(pop??0,v);}});}
+        res={ymd,text,pop,rain:/^(雨|雪)/.test(text)||(pop!=null&&pop>=50)};
+      }
+    }
+    if(!res&&j[1]&&j[1].timeSeries){
+      const w=j[1].timeSeries[0];const i=w.timeDefines.findIndex(t=>t.slice(0,10)===ymd);
+      if(i>=0){const pop=parseInt(w.areas[0].pops[i]);res={ymd,text:'週間予報',pop:Number.isFinite(pop)?pop:null,rain:Number.isFinite(pop)&&pop>=50};}
+    }
+    fcWx=res||{ymd,text:'',pop:null,rain:false,none:true};
+  }catch(e){fcWx={ymd,text:'',pop:null,rain:false,error:e.message||String(e)};}
+  finally{fcWxBusy=false;}
+  if(currentMode==='fc')renderForecast();
+}
+
+async function fcFetchLive(){
+  if(fcLiveBusy)return;
+  const btn=document.getElementById('fc-live-btn');
+  fcLiveBusy=true;btn.disabled=true;btn.textContent='取得中…';
+  const controller=new AbortController();const timer=setTimeout(()=>controller.abort(),20000);
+  try{
+    const get=async name=>{const r=await fetch(LIVE_GBFS_BASE+name+'.json',{signal:controller.signal,cache:'no-store',credentials:'omit'});
+      if(!r.ok)throw new Error(`公開データへの接続エラー（${r.status}）`);return r.json();};
+    const [info,status]=await Promise.all([get('station_information'),get('station_status')]);
+    const result=buildLiveInventory(info,status,ALL_PORTS);
+    fcLive={values:result.values,dataAt:result.updated*1000};
+    renderForecast();
+  }catch(error){
+    alert(`取得できませんでした。${error.name==='AbortError'?'通信がタイムアウトしました':error.message}`);
+  }finally{
+    clearTimeout(timer);controller.abort();fcLiveBusy=false;
+    btn.disabled=false;btn.textContent='🌐 今の台数を取得（計画はそのまま）';
+  }
+}
+
+function fcToggle(id){fcOpen[id]=!fcOpen[id];const el=document.getElementById('fc-a-'+id);if(el)el.classList.toggle('open',!!fcOpen[id]);}
+
+function renderForecast(){
+  const dateEl=document.getElementById('fc-date');
+  if(!dateEl.value){const t=new Date();t.setDate(t.getDate()+1);dateEl.value=fcYmd(t);}
+  const ymd=dateEl.value;
+  const d=new Date(ymd+'T12:00:00');
+  const wdName='日月火水木金土'[d.getDay()];
+  const autoWe=d.getDay()===0||d.getDay()===6||FC_HOLIDAYS.has(ymd);
+  const dtSel=document.getElementById('fc-daytype').value;
+  const we=dtSel==='auto'?autoWe:dtSel==='we';
+  const wxSel=document.getElementById('fc-weather').value;
+  if(wxSel==='auto'&&(!fcWx||fcWx.ymd!==ymd))fcLoadWeather(ymd);
+  let rain,wxLabel;
+  if(wxSel==='auto'){
+    if(!fcWx||fcWx.ymd!==ymd){rain=false;wxLabel='天気予報を確認中…（いったん晴れで計算）';}
+    else if(fcWx.error){rain=false;wxLabel=`天気予報を取れませんでした（${fcEsc(fcWx.error)}）。晴れで計算。必要なら「天気」を手で選んでください`;}
+    else if(fcWx.none){rain=false;wxLabel='この日の天気予報はまだありません。晴れで計算';}
+    else{rain=fcWx.rain;wxLabel=`気象庁：${fcEsc(fcWx.text||'—')}${fcWx.pop!=null?`（降水確率 ${fcWx.pop}%）`:''} → ${rain?'雨':'晴れ・くもり'}として計算`;}
+  }else{rain=wxSel==='rain';wxLabel=rain?'雨・雪として計算':'晴れ・くもりとして計算';}
+  const ev=document.getElementById('fc-event').value==='1';
+  document.getElementById('fc-cond').innerHTML=
+    `${ymd.replace(/-/g,'/')}（${wdName}）＝<b>${we?'土日祝':'平日'}</b>${dtSel==='auto'&&FC_HOLIDAYS.has(ymd)?'（祝日・年末年始）':''}／${wxLabel}／${ev?'<b>大きな公演あり</b>（11/21・22の実績で計算）':'大きな公演なし'}`;
+  document.getElementById('fc-ver').textContent=`${FC_PARAMS.ver}。雨の日は晴れの日の約${Math.round(FC_PARAMS.rain*100)}%。${FC_PARAMS.note}`;
+
+  const cur=fcLive?fcLive.values:INV;
+  const srcEl=document.getElementById('fc-src');
+  srcEl.textContent=fcLive?`今の台数：公開データ ${new Date(fcLive.dataAt).toLocaleString('ja-JP')}`
+    :`今の台数：アプリの在庫（${INV_AT?new Date(INV_AT).toLocaleString('ja-JP'):'時刻不明'}）。最新にするには上のボタン`;
+
+  const key=ev?'ev':(we?'we':'wd');const rf=rain?FC_PARAMS.rain:1;
+  let totRent=0,totRain=0,html='';
+  const rows=FC_PARAMS.areas.map(a=>{
+    let rent=0,ret=0,emptySum=0,wSum=0,curSum=0,curKnown=0;
+    const ports=a.nos.filter(no=>FC_PARAMS.ports[no]).map(no=>{
+      const p=FC_PARAMS.ports[no];const r=p[key][0]*rf,t=p[key][1]*rf;
+      const share=(p.wd[0]+p.we[0]);   // 置き場所の配分は平日・土日の合計の割合で（ぶれを抑える）
+      const c=Number.isFinite(cur[no])?cur[no]:null;
+      rent+=r;ret+=t;emptySum+=p.empty[we?1:0]*share;wSum+=share;if(c!=null){curSum+=c;curKnown++;}
+      return {no,r,t,share,empty:p.empty[we?1:0],cur:c};
+    });
+    const empty=wSum?emptySum/wSum:0;   // よく使われるポートほど重く数える
+    const up=fcPoisQ(rent,0.9),lo=fcPoisQ(rent,0.1);
+    let act,cls,target;
+    if(empty>=0.4){act='上振れで用意';cls='fc-b-up';target=up;}
+    else if(empty>=0.2){act='標準＋1台';cls='fc-b-plus';target=Math.ceil(rent)+1;}
+    else{act='標準で十分';cls='fc-b-std';target=Math.ceil(rent-0.2);}
+    const out=(ret-rent>=2&&empty<0.2);
+    const shareSum=ports.reduce((s,p)=>s+p.share,0)||1;
+    ports.forEach(p=>{p.need=Math.round(target*p.share/shareSum);});
+    totRent+=rent;
+    return {a,rent,ret,up,lo,empty,act,cls,target,out,ports,curSum,curKnown};
+  });
+  rows.forEach(x=>{
+    const diff=x.curKnown?x.curSum-x.target:null;
+    const diffTxt=diff==null?'—':(diff>=0?`+${diff}`:`${diff}`);
+    html+=`<div class="fc-area${fcOpen[x.a.id]?' open':''}" id="fc-a-${x.a.id}">
+      <div class="fc-area-head" onclick="fcToggle('${x.a.id}')">
+        <span class="fc-area-name">${fcEsc(x.a.name)}</span>
+        <span class="fc-badge ${x.cls}">${x.act}</span>${x.out?'<span class="fc-badge fc-b-out">運び出し候補</span>':''}
+        <span style="font-size:13px;color:var(--text4)">空${Math.round(x.empty*100)}%　▼</span>
+      </div>
+      <div class="fc-nums">
+        <div>貸出 標準<b>${x.rent.toFixed(1)}</b></div>
+        <div>上振れ<b>${x.up}</b></div>
+        <div>返却<b>${x.ret.toFixed(1)}</b></div>
+        <div>朝の目安／今<b>${x.target}<span style="font-size:13px;color:var(--text4)">／${x.curKnown?x.curSum:'—'}</span></b><span class="${diff!=null&&diff<0?'fc-short':'fc-over'}">${diffTxt}</span></div>
+      </div>
+      <div class="fc-ports"><table>
+        <tr><th>ポート</th><th>貸出</th><th>返却</th><th>空</th><th>目安</th><th>今</th><th>過不足</th></tr>
+        ${x.ports.sort((p,q)=>q.share-p.share).map(p=>{
+          const df=p.cur==null?null:p.cur-p.need;
+          return `<tr><td>${fcEsc(fcName(p.no))}</td><td>${p.r.toFixed(1)}</td><td>${p.t.toFixed(1)}</td><td>${Math.round(p.empty*100)}%</td><td>${p.need}</td><td>${p.cur==null?'—':p.cur}</td><td class="${df!=null&&df<0?'fc-short':''}">${df==null?'—':(df>0?'+'+df:df)}</td></tr>`;}).join('')}
+      </table></div>
+    </div>`;
+  });
+  document.getElementById('fc-areas').innerHTML=html;
+  document.getElementById('fc-total').textContent=`全体 約${Math.round(totRent)}件${rain?'（雨）':''}`;
 }
 
 </script>
